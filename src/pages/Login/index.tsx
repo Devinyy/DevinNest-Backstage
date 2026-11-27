@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Form, Input, Button, message } from 'antd';
 import { UserOutlined, LockOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -13,9 +13,16 @@ const Login: React.FC = () => {
   const [messageApi, contextHolder] = message.useMessage();
   const [form] = Form.useForm();
 
+  useEffect(() => {
+    if (location.state?.passwordChanged) {
+      messageApi.success('密码已修改，请使用新密码重新登录');
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, messageApi, navigate]);
+
   const from = location.state?.from?.pathname || '/';
 
-  const onFinish = async (values: any) => {
+  const onFinish = async (values: { username: string; password: string }) => {
     
     try {
       // 1. 获取后端公钥

@@ -18,7 +18,7 @@
 
 | 模块 / 代码 | 方法与路径 | 当前使用 |
 | --- | --- | --- |
-| [auth](../src/api/auth.ts) | GET /v1/backstage/auth/public-key；POST .../login；GET .../me；POST .../logout | 页面调用公钥和 login；me / logout 仅封装 |
+| [auth](../src/api/auth.ts) | GET /v1/backstage/auth/public-key；POST .../login；POST .../change-password；GET .../me；POST .../logout | 页面调用公钥、login 和 change-password；me / logout 仅封装 |
 | [dashboard](../src/api/dashboard.ts) | GET /v1/backstage/dashboard/stats | 首页 |
 | [blogs](../src/api/blogs.ts) | GET /v1/backstage/blogs 与 /blogs/:id；POST /blogs/create、/blogs/update、/blogs/delete（均位于 /v1/backstage） | 博客列表 / 编辑 |
 | [snippets](../src/api/snippets.ts) | GET /v1/backstage/snippets 与 /snippets/:id；POST /snippets/create、/snippets/update、/snippets/delete（均位于 /v1/backstage） | 碎片列表 / 编辑 |
@@ -34,6 +34,7 @@
 - request.download 虽创建 Blob 下载链接，但共享成功处理仍走 JSON，不能宣称下载已可用。
 - 未实现统一 Token 过期跳转、Token 刷新或启动 me 校验。
 - API 文档未描述公钥接口，而登录页实际依赖它。新增接口变更须核对调用、类型、文档和后端证据。
+- 改密请求携带当前登录 token，`currentPassword` 和 `newPassword` 按登录流程使用 RSA 公钥加密。成功后前端清除本地会话并要求重新登录；新密码需为 12–72 UTF-8 字节。
 - 任何线上写入、删除或测试数据操作均需在当前任务授权范围内；文档核对本身不触发接口。
 
 ## 已确认业务约束与源码差距

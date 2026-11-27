@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Layout, Menu, Button, Avatar, Badge, Dropdown, Space } from 'antd';
+import { Layout, Menu, Button, Avatar, Badge, Dropdown, Space, Modal, Form, Input, message } from 'antd';
 import {
   HomeOutlined,
   BookOutlined,
@@ -8,15 +8,22 @@ import {
   MenuFoldOutlined,
   UserOutlined,
   BellOutlined,
+  LockOutlined,
 } from '@ant-design/icons';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import type { MenuProps } from 'antd';
+import { JSEncrypt } from 'jsencrypt';
+import { changePassword as changePasswordApi, getPublicKey } from '../api/auth';
 
 const { Header, Sider, Content } = Layout;
 
 const MainLayout: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [passwordSubmitting, setPasswordSubmitting] = useState(false);
+  const [passwordForm] = Form.useForm();
+  const [messageApi, contextHolder] = message.useMessage();
   const navigate = useNavigate();
   const location = useLocation();
   const { logout, user } = useAuthStore();
@@ -43,13 +50,54 @@ const MainLayout: React.FC = () => {
     if (key === 'logout') {
       logout();
       navigate('/login');
+    } else if (key === 'change-password') {
+      passwordForm.resetFields();
+      setPasswordModalOpen(true);
+    }
+  };
+
+  const submitPasswordChange = async (values: { currentPassword: string; newPassword: string }) => {
+    setPasswordSubmitting(true);
+    let currentPassword: string | false;
+    let newPassword: string | false;
+    try {
+      const { publicKey } = await getPublicKey();
+      const encryptor = new JSEncrypt();
+      encryptor.setPublicKey(publicKey);
+      currentPassword = encryptor.encrypt(values.currentPassword);
+      newPassword = encryptor.encrypt(values.newPassword);
+      if (!currentPassword || !newPassword) {
+        throw new Error('密码加密失败，请重试');
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message === '密码加密失败，请重试') {
+        messageApi.error(error.message);
+      }
+      setPasswordSubmitting(false);
+      return;
+    }
+
+    try {
+      await changePasswordApi({ currentPassword, newPassword });
+    } catch (error) {
+      messageApi.error(error instanceof Error ? error.message : '修改密码失败，请重试');
+      setPasswordSubmitting(false);
+      return;
+    }
+
+    try {
+      setPasswordModalOpen(false);
+      passwordForm.resetFields();
+      logout();
+      navigate('/login', { replace: true, state: { passwordChanged: true } });
+    } finally {
+      setPasswordSubmitting(false);
     }
   };
 
   const userMenu: MenuProps = {
     items: [
-      { key: 'profile', label: '个人中心' },
-      { key: 'settings', label: '设置' },
+      { key: 'change-password', icon: <LockOutlined />, label: '修改密码' },
       { type: 'divider' },
       { key: 'logout', label: '退出登录', danger: true },
     ],
@@ -61,6 +109,62 @@ const MainLayout: React.FC = () => {
 
   return (
     <Layout className="h-screen overflow-hidden bg-[#000000]">
+      {contextHolder}
+      <Modal
+        title="修改管理员密码"
+        open={passwordModalOpen}
+        onCancel={() => setPasswordModalOpen(false)}
+        onOk={() => passwordForm.submit()}
+        confirmLoading={passwordSubmitting}
+        okText="确认修改"
+        cancelText="取消"
+        destroyOnHidden
+      >
+        <Form form={passwordForm} layout="vertical" onFinish={submitPasswordChange}>
+          <Form.Item
+            name="currentPassword"
+            label="当前密码"
+            rules={[{ required: true, message: '请输入当前密码' }]}
+          >
+            <Input.Password autoComplete="current-password" placeholder="请输入当前密码" />
+          </Form.Item>
+          <Form.Item
+            name="newPassword"
+            label="新密码"
+            rules={[
+              { required: true, message: '请输入新密码' },
+              {
+                validator: (_, value: string | undefined) => {
+                  if (!value) return Promise.resolve();
+                  const byteLength = new TextEncoder().encode(value).length;
+                  return byteLength >= 12 && byteLength <= 72
+                    ? Promise.resolve()
+                    : Promise.reject(new Error('新密码长度需为 12–72 个 UTF-8 字节'));
+                },
+              },
+            ]}
+          >
+            <Input.Password autoComplete="new-password" placeholder="长度为 12–72 个 UTF-8 字节" />
+          </Form.Item>
+          <Form.Item
+            name="confirmPassword"
+            label="确认新密码"
+            dependencies={['newPassword']}
+            rules={[
+              { required: true, message: '请再次输入新密码' },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  return !value || getFieldValue('newPassword') === value
+                    ? Promise.resolve()
+                    : Promise.reject(new Error('两次输入的新密码不一致'));
+                },
+              }),
+            ]}
+          >
+            <Input.Password autoComplete="new-password" placeholder="请再次输入新密码" />
+          </Form.Item>
+        </Form>
+      </Modal>
       <Sider 
         trigger={null} 
         collapsible 
